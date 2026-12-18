@@ -28,6 +28,7 @@ const TEXT_DEBOUNCE_MS = 500;
 // Adaptive chunk size constants
 const MIN_CHUNK_SIZE = 256 * 1024;      // 256 KB
 const MAX_CHUNK_SIZE = 5 * 1024 * 1024;  // 5 MB
+const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500 MiB
 const ADAPTIVE_WARMUP_CHUNKS = 1;        // Measure first N chunks before adapting
 
 let ws = null;
@@ -828,13 +829,29 @@ async function generateThumbnail(file) {
 async function processFiles(files) {
     if (!files || files.length === 0) return;
 
+    const oversizedFiles = files.filter(({ file }) => file.size > MAX_FILE_SIZE);
+    const validFiles = files.filter(({ file }) => file.size <= MAX_FILE_SIZE);
+
+    if (oversizedFiles.length > 0) {
+        const fileNames = oversizedFiles
+            .map(({ relativePath }) => relativePath)
+            .join(', ');
+
+        ui.showError(
+            'clipboard-error',
+            `${oversizedFiles.length} file(s) exceed the 500 MiB limit and were skipped: ${fileNames}`
+        );
+    }
+
+    if (validFiles.length === 0) return;
+
     const state = getState();
     if (!state.cryptoKey) {
         ui.showError('clipboard-error', 'Encryption key is not ready yet. Try again in a moment.');
         return;
     }
 
-    for (const { file, relativePath } of files) {
+    for (const { file, relativePath } of validFiles) {
         try {
             const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
 
@@ -935,18 +952,26 @@ async function handleDrop(e) {
         return;
     }
 
-    const dropped = await collectDroppedFiles(e.dataTransfer.items);
+    try {
+        const dropped = await collectDroppedFiles(e.dataTransfer.items);
 
-    if (dropped.files.length === 0) {
-        const message = dropped.includesDirectory
-            ? 'The dropped folder is empty'
-            : 'No files were found in the dropped item';
+        if (dropped.files.length === 0) {
+            const message = dropped.includesDirectory
+                ? 'The dropped folder is empty'
+                : 'No files were found in the dropped item';
 
-        ui.showError('clipboard-error', message);
-        return;
+            ui.showError('clipboard-error', message);
+            return;
+        }
+
+        await processFiles(dropped.files);
+    } catch (err) {
+        console.error('Failed to read dropped files:', err);
+        ui.showError(
+            'clipboard-error',
+            `Failed to read dropped files: ${err.message || 'Unknown error'}`
+        );
     }
-
-    await processFiles(dropped.files);
 }
 
 function getEntry(item) {
