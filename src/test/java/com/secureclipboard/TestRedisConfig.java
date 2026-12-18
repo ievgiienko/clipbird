@@ -143,13 +143,36 @@ public class TestRedisConfig {
     }
 
     @Bean
-    public StringRedisTemplate stringRedisTemplate() {
+    public RateLimitCounterStore rateLimitCounterStore() {
+        return new RateLimitCounterStore();
+    }
+
+    @Bean
+    public StringRedisTemplate stringRedisTemplate(
+            RateLimitCounterStore counterStore
+    ) {
         StringRedisTemplate template = mock(StringRedisTemplate.class);
 
-        doReturn(List.of(1L, 60000L))
-                .when(template)
-                .execute(any(RedisScript.class), anyList());
+        doAnswer(invocation -> {
+            List<String> keys = invocation.getArgument(1);
+            long count = counterStore.increment(keys.get(0));
+            return List.of(count, 60000L);
+        }).when(template).execute(any(RedisScript.class), anyList());
 
         return template;
+    }
+
+    public static class RateLimitCounterStore {
+
+        private final ConcurrentHashMap<String, Long> counters =
+                new ConcurrentHashMap<>();
+
+        public long increment(String key) {
+            return counters.merge(key, 1L, Long::sum);
+        }
+
+        public void clear() {
+            counters.clear();
+        }
     }
 }

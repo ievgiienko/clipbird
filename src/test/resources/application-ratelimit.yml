@@ -1,0 +1,4 @@
+﻿app:
+  rate-limit:
+    max-creates-per-minute: 3
+    max-opens-per-minute: 3
