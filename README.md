@@ -165,7 +165,7 @@ All routes are handled client-side via the History API. The Spring backend forwa
 - No user accounts or persistent sessions
 - Single-server only (no horizontal scaling without Redis)
 - QR code generator is a custom JS implementation (no external library) — supports URLs up to ~200 bytes
-- Drag-and-drop supports files only, not folders
+- Drag-and-drop supports files and folders, including nested directories; folder structure is preserved through relative file paths
 
 ## Configuration
 
