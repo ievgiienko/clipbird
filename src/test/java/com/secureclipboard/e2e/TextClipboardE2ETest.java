@@ -1,6 +1,7 @@
 package com.secureclipboard.e2e;
 
 import com.microsoft.playwright.*;
+import com.microsoft.playwright.options.WaitForSelectorState;
 import com.secureclipboard.TestRedisConfig;
 import com.secureclipboard.e2e.helper.ClipboardActions;
 import org.junit.jupiter.api.*;
@@ -190,6 +191,64 @@ class TextClipboardE2ETest {
             assertTrue(page.isVisible("#deleted-overlay"));
             assertTrue(page.textContent("#deleted-overlay")
                     .contains("Clipboard Deleted"));
+
+        } finally {
+            context.close();
+        }
+    }
+
+    // Verifies dashboard deletion confirmation, cancellation, and permanent deletion.
+    @Test
+    @DisplayName("Delete clipboard from dashboard with confirmation")
+    void deleteClipboardFromDashboard() {
+        BrowserContext context = browser.newContext();
+
+        try {
+            Page page = context.newPage();
+            String email = "dashboard-delete-" +
+                    java.util.UUID.randomUUID() + "@test.com";
+
+            page.navigate(baseUrl + "/register");
+            ClipboardActions.fillForm(page,
+                    "#reg-email", email,
+                    "#reg-password", PASSWORD,
+                    "#reg-password-confirm", PASSWORD);
+            page.click("#btn-register");
+            page.waitForURL(url -> url.contains("/dashboard"));
+
+            String code = ClipboardActions.createClipboard(page, baseUrl, PASSWORD);
+
+            page.navigate(baseUrl + "/dashboard");
+
+            Locator card = page.locator(
+                    ".clipboard-card[data-code='" + code + "']"
+            );
+            card.waitFor();
+
+            card.locator("button[data-delete-code]").click();
+
+            assertTrue(page.locator("#confirm-delete-modal").isVisible());
+
+            page.locator("#btn-cancel-delete").click();
+
+            page.locator("#confirm-delete-modal").waitFor(
+                    new Locator.WaitForOptions().setState(WaitForSelectorState.HIDDEN)
+            );
+            assertTrue(card.isVisible(), "Clipboard should remain after cancellation");
+
+            card.locator("button[data-delete-code]").click();
+
+            assertTrue(page.locator("#confirm-delete-modal").isVisible());
+
+            page.locator("#btn-confirm-delete").click();
+
+            card.waitFor(
+                    new Locator.WaitForOptions().setState(WaitForSelectorState.DETACHED)
+            );
+
+            assertEquals(0, page.locator(
+                    ".clipboard-card[data-code='" + code + "']"
+            ).count());
 
         } finally {
             context.close();

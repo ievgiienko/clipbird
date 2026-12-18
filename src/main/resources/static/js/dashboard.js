@@ -146,7 +146,7 @@ async function deleteClipboard(code) {
             .find(card => card.dataset.code === code)?.remove();
         await loadPage(currentPage);
     } catch (err) {
-        alert('Could not delete clipboard: ' + err.message);
+        ui.showError('dashboard-error', 'Could not delete clipboard: ' + err.message);
     }
 }
 
