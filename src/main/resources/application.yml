@@ -60,6 +60,9 @@ app:
     webhook-url: ${TELEGRAM_WEBHOOK_URL:}
     webhook-path: ${TELEGRAM_WEBHOOK_PATH:/telegram/webhook}
     report-cron: ${TELEGRAM_REPORT_CRON:0 0 9 * * *}
+    # Private operator chat; diagnostic reports are never sent to all subscribers.
+    alert-chat-id: ${TELEGRAM_ALERT_CHAT_ID:}
+    error-throttle-seconds: ${TELEGRAM_ERROR_THROTTLE_SECONDS:600}
 
 logging:
   level:
