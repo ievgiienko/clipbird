@@ -1737,3 +1737,136 @@ textarea,
 }
 
 
+
+/* --- Dashboard tabs --- */
+
+.dashboard-tabs {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.dashboard-tab {
+    padding: 0.75rem 1rem;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font);
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+}
+
+.dashboard-tab:hover {
+    color: var(--text);
+}
+
+.dashboard-tab.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+}
+
+/* --- Admin error logs --- */
+
+.admin-log-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.admin-log-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.admin-log-heading {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.admin-log-type {
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+}
+
+.admin-log-message {
+    margin: 0.5rem 0;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+.admin-log-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+
+.admin-log-detail {
+    margin-top: 1.5rem;
+    padding: 1.25rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.admin-log-detail-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.admin-log-detail-header h2 {
+    margin: 0;
+    font-size: 1.2rem;
+}
+
+.admin-log-detail-field {
+    margin-bottom: 1.25rem;
+}
+
+.admin-log-detail-field h3 {
+    margin: 0 0 0.5rem;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.admin-log-detail-field pre {
+    margin: 0;
+    padding: 0.85rem;
+    max-height: 420px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: var(--surface-hover);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+    .admin-log-card {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .admin-log-detail {
+        padding: 0.85rem;
+    }
+}
