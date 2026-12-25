@@ -6,6 +6,8 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 
 import java.time.Duration;
 import java.util.*;
@@ -138,5 +140,39 @@ public class TestRedisConfig {
         when(template.expire(anyString(), anyLong(), any(TimeUnit.class))).thenReturn(true);
 
         return template;
+    }
+
+    @Bean
+    public RateLimitCounterStore rateLimitCounterStore() {
+        return new RateLimitCounterStore();
+    }
+
+    @Bean
+    public StringRedisTemplate stringRedisTemplate(
+            RateLimitCounterStore counterStore
+    ) {
+        StringRedisTemplate template = mock(StringRedisTemplate.class);
+
+        doAnswer(invocation -> {
+            List<String> keys = invocation.getArgument(1);
+            long count = counterStore.increment(keys.get(0));
+            return List.of(count, 60000L);
+        }).when(template).execute(any(RedisScript.class), anyList());
+
+        return template;
+    }
+
+    public static class RateLimitCounterStore {
+
+        private final ConcurrentHashMap<String, Long> counters =
+                new ConcurrentHashMap<>();
+
+        public long increment(String key) {
+            return counters.merge(key, 1L, Long::sum);
+        }
+
+        public void clear() {
+            counters.clear();
+        }
     }
 }

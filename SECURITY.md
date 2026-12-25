@@ -80,17 +80,19 @@ When a user opens an existing clipboard:
 
 ## MVP Security Limitations
 
-1. **No rate limiting on password verification**: A determined attacker could brute-force passwords. Production should add rate limiting, account lockout, or proof-of-work challenges.
+1. **IP-based rate limiting**: The application limits clipboard creation to 10 requests per minute per IP address and clipboard opening operations to 30 requests per minute per IP address. Exceeding a limit returns HTTP 429 (Too Many Requests) with a `Retry-After` header. The limits are configurable through `RATE_LIMIT_CREATES` and `RATE_LIMIT_OPENS` environment variables.
 
-2. **Clipboard ID enumeration**: 8-character alphanumeric IDs have limited entropy. Production should add rate limiting per IP and consider longer IDs.
+2. **Shared opening limit**: Password verification (`POST /api/clipboards/{code}/verify`) and handshake (`GET /api/clipboards/{code}/handshake`) share the same per-IP opening counter. Both operations consume the same limit of 30 requests per minute.
 
-3. **No perfect forward secrecy**: If a password is compromised, all past and future data encrypted with that password is exposed.
+3. **Reverse proxy configuration**: Rate limiting uses the client address provided by `HttpServletRequest.getRemoteAddr()`. When the application runs behind a reverse proxy, this may be the proxy address rather than the original client address. Configure trusted forwarded-header handling only when requests come through a trusted proxy that sanitizes forwarding headers. Never blindly trust client-supplied `X-Forwarded-For` values.
 
-4. **Server-provided salt**: The server generates the salt. A compromised server could provide a known salt to aid offline attacks. This is acceptable for MVP with HTTPS.
+4. **No perfect forward secrecy**: If a password is compromised, all past and future data encrypted with that password is exposed.
 
-5. **No integrity verification of KDF parameters**: A compromised server could return reduced iteration counts. The client should validate minimums.
+5. **Server-provided salt**: The server generates the salt. A compromised server could provide a known salt to aid offline attacks. This is acceptable for MVP with HTTPS.
 
-6. **Session management**: WebSocket sessions are not authenticated beyond initial join. Production should add session tokens.
+6. **No integrity verification of KDF parameters**: A compromised server could return reduced iteration counts. The client should validate minimums.
+
+7. **Session management**: WebSocket sessions are not authenticated beyond initial join. Production should add session tokens.
 
 ## HTTPS Is Mandatory in Production
 
