@@ -89,6 +89,7 @@ public class SecurityConfig {
                 .requestMatchers("/*.js", "/*.json", "/*.svg", "/*.ico",
                                  "/*.xml", "/*.txt", "/*.webmanifest").permitAll()
                 // Everything else (e.g. /api/users/**) requires a session
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
             )
             .exceptionHandling(ex -> ex
