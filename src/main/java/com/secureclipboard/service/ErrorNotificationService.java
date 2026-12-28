@@ -29,7 +29,7 @@ public class ErrorNotificationService {
     private static final int MAX_CONTEXT_KEY_LENGTH = 40;
     private static final int MAX_CONTEXT_VALUE_LENGTH = 40;
     private static final Set<String> CONTEXT_ALLOWLIST = Set.of(
-            "method", "path", "messageType", "task", "clipboardId", "thread");
+            "method", "task", "thread");
     private static final Pattern KEY_VALUE_SECRET = Pattern.compile(
             "(?i)(password|passphrase|token|api[_-]?key|authorization|cookie|secret)"
                     + "\\s*([=:])\\s*(?:\"[^\"]*\"|'[^']*'|[^,;\\r\\n]*)");
@@ -60,29 +60,56 @@ public class ErrorNotificationService {
         this.clock = clock;
     }
 
+
     public void report(Throwable error, String origin, Map<String, ?> context) {
+        Reservation reservation = null;
+        Instant reservationTime = null;
+        boolean reservationReleased = false;
+
         try {
             if (error == null || !properties.getTelegram().isEnabled()
                     || properties.getTelegram().getAlertChatId() == null
-                    || senders.isEmpty()) return;
-
-            Instant now = clock.instant();
-            String fingerprint = error.getClass().getName() + "|" + sanitize(error.getMessage()) + "|" + origin;
-            Reservation reservation = reserve(fingerprint, now);
-            if (!reservation.send()) return;
-            if (!tryAcquireDistributed(fingerprint)) {
-                cancelReservation(reservation.state(), now);
+                    || senders.isEmpty()) {
                 return;
             }
 
-            boolean delivered = send(buildMessage(error, origin, context, now, reservation.suppressedCount()));
+            Instant now = clock.instant();
+            reservationTime = now;
+
+            String fingerprint = error.getClass().getName() + "|"
+                    + sanitize(error.getMessage()) + "|" + origin;
+
+            reservation = reserve(fingerprint, now);
+            if (!reservation.send()) {
+                return;
+            }
+
+            if (!tryAcquireDistributed(fingerprint)) {
+                return;
+            }
+
+            boolean delivered = send(buildMessage(
+                    error, origin, context, now, reservation.suppressedCount()));
+
             complete(reservation.state(), delivered, clock.instant());
-            if (delivered) markDistributedDelivered(fingerprint);
-            if (!delivered) log.error("Telegram error notification was not delivered; retry will be allowed later");
+            reservationReleased = true;
+
+            if (delivered) {
+                markDistributedDelivered(fingerprint);
+            }
+
+            if (!delivered) {
+                log.error("Telegram error notification was not delivered; retry will be allowed later");
+            }
         } catch (Exception reportingFailure) {
             log.error("Failed while preparing Telegram error notification", reportingFailure);
+        } finally {
+            if (reservation != null && reservation.send() && !reservationReleased) {
+                cancelReservation(reservation.state(), reservationTime);
+            }
         }
     }
+
 
     private boolean send(String message) {
         boolean delivered = false;

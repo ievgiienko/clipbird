@@ -107,7 +107,11 @@ public class CleanupService {
                 log.debug("Hard-deleted clipboard: {}", code);
             } catch (Exception e) {
                 log.warn("Failed to hard-delete clipboard id={}: {}", clipboard.getId(), e.getMessage());
-                errorNotifications.report(e, "scheduled-hard-delete", java.util.Map.of("clipboardId", clipboard.getId()));
+                errorNotifications.report(
+                        e,
+                        "scheduled-hard-delete",
+                        java.util.Map.of("task", "hard-delete-clipboard")
+                );
             }
         }
 

@@ -61,7 +61,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneral(Exception ex, HttpServletRequest request) {
         log.error("Unhandled exception", ex);
-        errorNotifications.report(ex, "http", Map.of("method", request.getMethod(), "path", request.getRequestURI()));
+        errorNotifications.report(
+                ex,
+                "http",
+                Map.of("method", request.getMethod())
+        );
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
             .body(ErrorResponse.of(500, "Internal Server Error", "An unexpected error occurred"));
     }

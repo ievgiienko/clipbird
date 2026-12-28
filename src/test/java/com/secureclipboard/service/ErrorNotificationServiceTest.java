@@ -38,16 +38,39 @@ class ErrorNotificationServiceTest {
     @Test
     void sanitizesSecretsAndAllowsOnlyKnownContext() {
         RecordingSender sender = new RecordingSender(true);
-        ErrorNotificationService service = new ErrorNotificationService(properties(), List.of(sender), new MutableClock());
-        RuntimeException error = new RuntimeException(
-                "<unsafe> password=my secret phrase; {\"token\":\"json-secret\"} /x?apiKey=url-secret Bearer bearer-secret alice@example.com");
+        ErrorNotificationService service = new ErrorNotificationService(
+                properties(), List.of(sender), new MutableClock());
 
-        service.report(error, "http", Map.of("path", "/api/test?token=ignored", "password", "context-secret", "unknown", "drop-me"));
+        RuntimeException error = new RuntimeException(
+                "<unsafe> password=my secret phrase; {\"token\":\"json-secret\"} "
+                        + "/x?apiKey=url-secret Bearer bearer-secret alice@example.com");
+
+        service.report(error, "http", Map.of(
+                "method", "POST",
+                "task", "test-task",
+                "path", "/api/test?token=ignored",
+                "clipboardId", "private-clipboard-id",
+                "messageType", "sensitive-message-type",
+                "password", "context-secret",
+                "unknown", "drop-me"
+        ));
 
         String message = sender.messages.getFirst();
-        assertThat(message).contains("/api/test?token=[REDACTED]", "&lt;unsafe&gt;");
-        assertThat(message).doesNotContain("my secret phrase", "json-secret", "url-secret", "bearer-secret",
-                "alice@example.com", "context-secret", "drop-me");
+
+        assertThat(message).contains("POST", "test-task", "&lt;unsafe&gt;");
+        assertThat(message).doesNotContain(
+                "my secret phrase",
+                "json-secret",
+                "url-secret",
+                "bearer-secret",
+                "alice@example.com",
+                "context-secret",
+                "drop-me",
+                "/api/test",
+                "ignored",
+                "private-clipboard-id",
+                "sensitive-message-type"
+        );
     }
 
     @Test
@@ -108,6 +131,51 @@ class ErrorNotificationServiceTest {
                 List.of((chatId, text) -> { throw new IllegalStateException("Telegram unavailable"); }), new MutableClock());
         assertThatCode(() -> service.report(error(), "scheduled-task", Map.of())).doesNotThrowAnyException();
     }
+
+
+    @Test
+    void releasesReservationWhenDistributedThrottleThrowsAndRetriesSuccessfully() {
+        MutableClock clock = new MutableClock();
+        RecordingSender sender = new RecordingSender(true);
+        int[] throttleAttempts = {0};
+
+        ErrorNotificationThrottle throttle = new ErrorNotificationThrottle() {
+            @Override
+            public boolean tryAcquire(String fingerprint, Duration retryWindow) {
+                throttleAttempts[0]++;
+                if (throttleAttempts[0] == 1) {
+                    throw new IllegalStateException("Redis unavailable");
+                }
+                return true;
+            }
+
+            @Override
+            public void markDelivered(String fingerprint, Duration throttleWindow) {
+                // No additional coordination is needed in this test.
+            }
+        };
+
+        ErrorNotificationService service = new ErrorNotificationService(
+                properties(),
+                List.of(sender),
+                List.of(throttle),
+                clock
+        );
+
+        // First attempt fails after the local reservation has been acquired.
+        service.report(error(), "scheduled-task", Map.of());
+
+        assertThat(sender.attempts).isZero();
+
+        // Retry after the configured retry window.
+        clock.advance(Duration.ofSeconds(60));
+        service.report(error(), "scheduled-task", Map.of());
+
+        assertThat(throttleAttempts[0]).isEqualTo(2);
+        assertThat(sender.attempts).isEqualTo(1);
+        assertThat(sender.messages).hasSize(1);
+    }
+
 
     @Test
     void concurrentIdenticalErrorsResultInOneDeliveryAttempt() throws Exception {

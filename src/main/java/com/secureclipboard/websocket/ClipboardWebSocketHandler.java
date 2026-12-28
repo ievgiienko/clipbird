@@ -266,7 +266,12 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
             try {
                 transferService.cancelTransfer(transferCode);
             } catch (Exception e) {
-                log.warn("Failed to cancel transfer {} for offline source", transferCode, e);
+                log.error("Failed to cancel transfer for offline source", e);
+                errorNotifications.report(
+                        e,
+                        "websocket-transfer-cancel-offline-source",
+                        Map.of("task", "cancel-offline-transfer")
+                );
             }
             ObjectNode cancelMsg = objectMapper.createObjectNode();
             cancelMsg.put("type", "transfer_cancelled");
@@ -346,7 +351,12 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
                     try {
                         transferService.cancelTransfer(transferCode);
                     } catch (Exception e) {
-                        log.warn("Failed to cancel transfer {} for offline source", transferCode, e);
+                        log.error("Failed to cancel transfer for offline source", e);
+                        errorNotifications.report(
+                                e,
+                                "websocket-transfer-cancel-offline-source",
+                                Map.of("task", "cancel-offline-transfer")
+                        );
                     }
                     ObjectNode cancelMsg = objectMapper.createObjectNode();
                     cancelMsg.put("type", "transfer_cancelled");
