@@ -63,7 +63,8 @@ public class ErrorNotificationService {
     public void report(Throwable error, String origin, Map<String, ?> context) {
         try {
             if (error == null || !properties.getTelegram().isEnabled()
-                    || properties.getTelegram().getAlertChatId() == null || senders.isEmpty()) return;
+                    || properties.getTelegram().getAlertChatId() == null
+                    || senders.isEmpty()) return;
 
             Instant now = clock.instant();
             String fingerprint = error.getClass().getName() + "|" + sanitize(error.getMessage()) + "|" + origin;
@@ -166,14 +167,30 @@ public class ErrorNotificationService {
 
     private void appendContext(StringBuilder result, Map<String, ?> context) {
         if (context == null || context.isEmpty()) return;
+
         Map<String, Object> allowed = new LinkedHashMap<>();
-        context.forEach((key, value) -> {
-            if (key != null && CONTEXT_ALLOWLIST.contains(key) && allowed.size() < MAX_CONTEXT_ENTRIES) allowed.put(key, value);
+
+        context.forEach((key, contextValue) -> {
+            if (key != null
+                    && CONTEXT_ALLOWLIST.contains(key)
+                    && allowed.size() < MAX_CONTEXT_ENTRIES) {
+                allowed.put(key, contextValue);
+            }
         });
+
         if (!allowed.isEmpty()) {
             result.append("<b>Context:</b> ");
-            allowed.forEach((key, value) -> result.append(escape(limit(key, MAX_CONTEXT_KEY_LENGTH))).append("=")
-                    .append(escape(limit(sanitize(String.valueOf(value)), MAX_CONTEXT_VALUE_LENGTH))).append("; "));
+
+            allowed.forEach((key, entryValue) ->
+                    result.append(escape(limit(key, MAX_CONTEXT_KEY_LENGTH)))
+                            .append("=")
+                            .append(escape(limit(
+                                    sanitize(String.valueOf(entryValue)),
+                                    MAX_CONTEXT_VALUE_LENGTH
+                            )))
+                            .append("; ")
+            );
+
             result.append("\n");
         }
     }
