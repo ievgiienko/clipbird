@@ -460,9 +460,17 @@
         </section>
 
         <section id="dashboard-logs" style="display:none">
-          <div id="admin-logs-list" class="dashboard-list">
-            <div class="loading-state">Loading logs...</div>
-          </div>
+            <div class="admin-logs-toolbar">
+                <label for="admin-logs-sort">Sort by:</label>
+                <select id="admin-logs-sort" class="form-input">
+                    <option value="desc" selected>Newest first</option>
+                    <option value="asc">Oldest first</option>
+                </select>
+            </div>
+
+            <div id="admin-logs-list" class="dashboard-list">
+                <div class="loading-state">Loading logs...</div>
+            </div>
           <div id="admin-logs-pagination" class="pagination" style="display:none"></div>
 
           <div id="admin-log-detail" class="admin-log-detail" style="display:none">

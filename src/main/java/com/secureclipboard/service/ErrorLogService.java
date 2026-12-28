@@ -27,8 +27,11 @@ public class ErrorLogService {
     private static final Set<String> SENSITIVE_NAMES = Set.of(
             "password", "passwd", "token", "access_token", "refresh_token",
             "secret", "api_key", "apikey", "authorization", "cookie",
-            "session", "credential", "bot_token"
+            "session", "credential", "bot_token", "transfercode", "transfer_code",
+            "clipboardcode", "clipboard_code",
+            "filecode", "file_code"
     );
+    private static final int MAX_MESSAGE_LENGTH = 2000;
 
     private final ErrorLogRepository errorLogRepository;
     private final UserRepository userRepository;
@@ -49,16 +52,28 @@ public class ErrorLogService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(Exception exception, HttpServletRequest request) {
+        record(exception, request, null);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void record(
+            Exception exception,
+            HttpServletRequest request,
+            String context
+    ) {
         ErrorLog entry = new ErrorLog();
         entry.setOccurredAt(Instant.now());
         entry.setExceptionType(exception.getClass().getName());
-        entry.setMessage(sanitize(exception.getMessage()));
+
+        String message = sanitize(exception.getMessage());
+        entry.setMessage(truncate(message, MAX_MESSAGE_LENGTH));
+
         entry.setStackTrace(buildStackTrace(exception));
         entry.setCauseChain(buildCauseChain(exception));
 
         if (request != null) {
             entry.setHttpMethod(request.getMethod());
-            entry.setRequestUri(request.getRequestURI());
+            entry.setRequestUri(sanitizeRequestUri(request.getRequestURI()));
             entry.setRequestParameters(serialize(sanitizeParameters(request)));
         }
 
@@ -80,9 +95,21 @@ public class ErrorLogService {
         metadata.put("application", "secure-clipboard");
         metadata.put("activeProfiles", environment.getActiveProfiles());
 
+        if (context != null && !context.isBlank()) {
+            metadata.put("context", sanitize(context));
+        }
+
         entry.setMetadata(serialize(metadata));
 
         errorLogRepository.save(entry);
+    }
+
+    private String truncate(String value, int maxLength) {
+        if (value == null || value.length() <= maxLength) {
+            return value;
+        }
+
+        return value.substring(0, maxLength);
     }
 
     @Transactional(readOnly = true)
@@ -161,10 +188,20 @@ public class ErrorLogService {
 
         return value.replaceAll(
                 "(?i)([\"']?(?:password|passwd|token|secret|api[_-]?key"
-                        + "|authorization|cookie|session|credential|private[_-]?key)"
+                        + "|authorization|cookie|session|credential|transfer[_-]?code|clipboard[_-]?code|file[_-]?code|private[_-]?key)"
                         + "[\"']?\\s*[:=]\\s*)"
                         + "(\"[^\"]*\"|'[^']*'|[^,;\\r\\n}]+)",
                 "$1[REDACTED]"
         );
+    }
+    private String sanitizeRequestUri(String uri) {
+        if (uri == null) {
+            return null;
+        }
+
+        return uri
+                .replaceAll("(?i)(/api/clipboards/)[^/]+", "$1[REDACTED]")
+                .replaceAll("(?i)(/files/)[^/]+", "$1[REDACTED]")
+                .replaceAll("(?i)(/api/transfers/)[^/]+", "$1[REDACTED]");
     }
 }

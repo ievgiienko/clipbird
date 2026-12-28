@@ -19,21 +19,25 @@ public class AdminLogController {
     public AdminLogController(ErrorLogService errorLogService) {
         this.errorLogService = errorLogService;
     }
-
     @GetMapping
     public Page<ErrorLogSummaryResponse> list(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "desc") String direction
     ) {
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(size, 100));
+
+        Sort.Direction sortDirection = "asc".equalsIgnoreCase(direction)
+                ? Sort.Direction.ASC
+                : Sort.Direction.DESC;
 
         var pageable = PageRequest.of(
                 safePage,
                 safeSize,
                 Sort.by(
-                        Sort.Order.desc("occurredAt"),
-                        Sort.Order.desc("id")
+                        new Sort.Order(sortDirection, "occurredAt"),
+                        new Sort.Order(sortDirection, "id")
                 )
         );
 

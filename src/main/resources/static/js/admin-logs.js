@@ -1,11 +1,12 @@
 
 /**
- * Admin error logs: paginated list and on-demand error details.
+ * Admin error logs: paginated list, sorting and on-demand error details.
  */
 
 let currentPage = 0;
 let totalPages = 0;
 const pageSize = 20;
+let sortDirection = 'desc';
 let initialized = false;
 
 export function initAdminLogs() {
@@ -14,10 +15,25 @@ export function initAdminLogs() {
 
     const listEl = document.getElementById('admin-logs-list');
     const closeBtn = document.getElementById('btn-close-admin-log-detail');
+    const sortEl = document.getElementById('admin-logs-sort');
 
     listEl?.addEventListener('click', event => {
-        const button = event.target.closest('[data-log-id]');
-        if (button) loadDetail(button.dataset.logId);
+        const card = event.target.closest('[data-log-id]');
+        if (card) loadDetail(card.dataset.logId);
+    });
+
+    listEl?.addEventListener('keydown', event => {
+        const card = event.target.closest('[data-log-id]');
+
+        if (card && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            loadDetail(card.dataset.logId);
+        }
+    });
+
+    sortEl?.addEventListener('change', () => {
+        sortDirection = sortEl.value === 'asc' ? 'asc' : 'desc';
+        loadLogs(0);
     });
 
     closeBtn?.addEventListener('click', closeDetail);
@@ -40,7 +56,7 @@ async function loadLogs(page) {
 
     try {
         const response = await fetch(
-            `/api/admin/logs?page=${page}&size=${pageSize}`,
+            `/api/admin/logs?page=${page}&size=${pageSize}&direction=${sortDirection}`,
             { credentials: 'include' }
         );
 
@@ -86,7 +102,11 @@ function renderLogs(container, logs) {
     }
 
     container.innerHTML = logs.map(log => `
-        <article class="admin-log-card">
+        <article class="admin-log-card"
+                 data-log-id="${esc(log.id)}"
+                 role="button"
+                 tabindex="0"
+                 aria-label="View details for error log ${esc(log.id)}">
             <div class="admin-log-main">
                 <div class="admin-log-heading">
                     <strong>#${esc(log.id)}</strong>
@@ -99,10 +119,7 @@ function renderLogs(container, logs) {
                     <span>${esc(log.userEmail || 'Anonymous')}</span>
                 </div>
             </div>
-            <button class="btn btn-secondary btn-small"
-                    type="button" data-log-id="${esc(log.id)}">
-                Details
-            </button>
+            <span class="admin-log-open-hint">View details →</span>
         </article>
     `).join('');
 }
@@ -140,6 +157,7 @@ async function loadDetail(id) {
 
     detailEl.style.display = '';
     contentEl.innerHTML = '<div class="loading-state">Loading error details...</div>';
+    detailEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     try {
         const response = await fetch(
@@ -156,6 +174,7 @@ async function loadDetail(id) {
 
         const log = await response.json();
         renderDetail(contentEl, log);
+        detailEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch {
         contentEl.textContent = 'Network error. Please try again.';
     }

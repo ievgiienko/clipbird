@@ -151,4 +151,128 @@ class ErrorLogServiceTest {
         assertEquals("test", saved.getEnvironment());
         assertTrue(saved.getMetadata().contains("secure-clipboard"));
     }
+
+    @Test
+    void recordShouldTruncateLongExceptionMessage() {
+        String longMessage = "x".repeat(3000);
+
+        errorLogService.record(
+                new RuntimeException(longMessage),
+                request
+        );
+
+        var captor = org.mockito.ArgumentCaptor.forClass(ErrorLog.class);
+        verify(errorLogRepository).save(captor.capture());
+
+        assertEquals(2000, captor.getValue().getMessage().length());
+    }
+
+    @Test
+    void recordShouldSupportNullRequest() {
+        errorLogService.record(
+                new RuntimeException("Background task failed"),
+                null,
+                "Scheduled task: cleanupExpiredTransfers"
+        );
+
+        var captor = org.mockito.ArgumentCaptor.forClass(ErrorLog.class);
+        verify(errorLogRepository).save(captor.capture());
+
+        ErrorLog saved = captor.getValue();
+
+        assertNull(saved.getHttpMethod());
+        assertNull(saved.getRequestUri());
+        assertTrue(saved.getMetadata().contains(
+                "Scheduled task: cleanupExpiredTransfers"
+        ));
+    }
+
+    @Test
+    void recordShouldSaveContextInMetadata() {
+        errorLogService.record(
+                new RuntimeException("WebSocket failure"),
+                null,
+                "WebSocket message: chunk_uploaded"
+        );
+
+        var captor = org.mockito.ArgumentCaptor.forClass(ErrorLog.class);
+        verify(errorLogRepository).save(captor.capture());
+
+        assertTrue(captor.getValue().getMetadata()
+                .contains("WebSocket message: chunk_uploaded"));
+    }
+
+    @Test
+    void recordShouldRedactClipboardAndFileCodesFromRequestUri() {
+        when(request.getRequestURI()).thenReturn(
+                "/api/clipboards/clipboard-secret/files/file-secret"
+        );
+
+        errorLogService.record(
+                new RuntimeException("Test exception"),
+                request
+        );
+
+        var captor = org.mockito.ArgumentCaptor.forClass(ErrorLog.class);
+        verify(errorLogRepository).save(captor.capture());
+
+        String uri = captor.getValue().getRequestUri();
+
+        assertEquals(
+                "/api/clipboards/[REDACTED]/files/[REDACTED]",
+                uri
+        );
+        assertFalse(uri.contains("clipboard-secret"));
+        assertFalse(uri.contains("file-secret"));
+    }
+
+    @Test
+    void recordShouldRedactTransferCodeFromRequestUri() {
+        when(request.getRequestURI()).thenReturn(
+                "/api/transfers/transfer-secret/chunks/4"
+        );
+
+        errorLogService.record(
+                new RuntimeException("Test exception"),
+                request
+        );
+
+        var captor = org.mockito.ArgumentCaptor.forClass(ErrorLog.class);
+        verify(errorLogRepository).save(captor.capture());
+
+        String uri = captor.getValue().getRequestUri();
+
+        assertEquals(
+                "/api/transfers/[REDACTED]/chunks/4",
+                uri
+        );
+        assertFalse(uri.contains("transfer-secret"));
+    }
+
+    @Test
+    void recordShouldRedactClipboardTransferAndFileCodesFromParameters() {
+        when(request.getParameterMap()).thenReturn(Map.of(
+                "clipboardCode", new String[]{"clipboard-secret"},
+                "transferCode", new String[]{"transfer-secret"},
+                "fileCode", new String[]{"file-secret"},
+                "chunkNo", new String[]{"4"}
+        ));
+
+        errorLogService.record(
+                new RuntimeException("Test exception"),
+                request
+        );
+
+        var captor = org.mockito.ArgumentCaptor.forClass(ErrorLog.class);
+        verify(errorLogRepository).save(captor.capture());
+
+        String parameters = captor.getValue().getRequestParameters();
+
+        assertFalse(parameters.contains("clipboard-secret"));
+        assertFalse(parameters.contains("transfer-secret"));
+        assertFalse(parameters.contains("file-secret"));
+
+        assertTrue(parameters.contains("[REDACTED]"));
+        assertTrue(parameters.contains("4"));
+    }
 }

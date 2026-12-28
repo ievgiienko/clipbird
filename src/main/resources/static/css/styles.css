@@ -1860,6 +1860,37 @@ textarea,
     line-height: 1.5;
 }
 
+.admin-logs-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.admin-logs-toolbar select {
+    max-width: 180px;
+}
+
+.admin-log-card[role="button"] {
+    cursor: pointer;
+}
+
+.admin-log-card[role="button"]:focus-visible {
+    outline: 2px solid var(--primary-color, #2196F3);
+    outline-offset: 3px;
+}
+
+.admin-log-open-hint {
+    align-self: center;
+    white-space: nowrap;
+    opacity: 0.7;
+}
+
+.admin-log-detail {
+    scroll-margin-top: 24px;
+}
+
 @media (max-width: 600px) {
     .admin-log-card {
         align-items: flex-start;
