@@ -63,6 +63,8 @@ app:
     # Private operator chat; diagnostic reports are never sent to all subscribers.
     alert-chat-id: ${TELEGRAM_ALERT_CHAT_ID:}
     error-throttle-seconds: ${TELEGRAM_ERROR_THROTTLE_SECONDS:600}
+    error-retry-seconds: ${TELEGRAM_ERROR_RETRY_SECONDS:60}
+    error-state-ttl-seconds: ${TELEGRAM_ERROR_STATE_TTL_SECONDS:86400}
 
 logging:
   level:

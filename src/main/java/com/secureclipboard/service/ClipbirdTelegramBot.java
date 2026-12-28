@@ -61,15 +61,17 @@ public class ClipbirdTelegramBot extends SpringWebhookBot implements TelegramMes
     }
 
     @Override
-    public void sendMessage(long chatId, String text) {
+    public boolean sendMessage(long chatId, String text) {
         try {
             execute(SendMessage.builder()
                     .chatId(chatId)
                     .text(text)
                     .parseMode("HTML")
                     .build());
+            return true;
         } catch (TelegramApiException e) {
             log.error("Failed to send message to chatId={}: {}", chatId, e.getMessage());
+            return false;
         }
     }
 

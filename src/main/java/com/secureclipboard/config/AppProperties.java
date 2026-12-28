@@ -84,6 +84,8 @@ public class AppProperties {
         private String reportCron = "0 0 9 * * *";
         private Long alertChatId;
         private int errorThrottleSeconds = 600;
+        private int errorRetrySeconds = 60;
+        private int errorStateTtlSeconds = 86_400;
 
         public boolean isEnabled() { return enabled; }
         public void setEnabled(boolean enabled) { this.enabled = enabled; }
@@ -107,5 +109,9 @@ public class AppProperties {
         public void setAlertChatId(Long alertChatId) { this.alertChatId = alertChatId; }
         public int getErrorThrottleSeconds() { return errorThrottleSeconds; }
         public void setErrorThrottleSeconds(int errorThrottleSeconds) { this.errorThrottleSeconds = errorThrottleSeconds; }
+        public int getErrorRetrySeconds() { return errorRetrySeconds; }
+        public void setErrorRetrySeconds(int errorRetrySeconds) { this.errorRetrySeconds = errorRetrySeconds; }
+        public int getErrorStateTtlSeconds() { return errorStateTtlSeconds; }
+        public void setErrorStateTtlSeconds(int errorStateTtlSeconds) { this.errorStateTtlSeconds = errorStateTtlSeconds; }
     }
 }
