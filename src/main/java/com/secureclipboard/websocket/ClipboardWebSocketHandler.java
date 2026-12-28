@@ -7,6 +7,7 @@ import com.secureclipboard.dto.TextSnapshotDto;
 import com.secureclipboard.dto.TransferResponse;
 import com.secureclipboard.service.ClipboardService;
 import com.secureclipboard.service.DeviceSessionManager;
+import com.secureclipboard.service.ErrorNotificationService;
 import com.secureclipboard.service.TransferService;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
@@ -32,13 +33,16 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
     private final DeviceSessionManager sessionManager;
     private final ClipboardService clipboardService;
     private final TransferService transferService;
+    private final ErrorNotificationService errorNotifications;
 
     public ClipboardWebSocketHandler(DeviceSessionManager sessionManager,
                                       ClipboardService clipboardService,
-                                      TransferService transferService) {
+                                      TransferService transferService,
+                                      ErrorNotificationService errorNotifications) {
         this.sessionManager = sessionManager;
         this.clipboardService = clipboardService;
         this.transferService = transferService;
+        this.errorNotifications = errorNotifications;
     }
 
     @Override
@@ -74,6 +78,7 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
             }
         } catch (Exception e) {
             log.error("Error handling message type: {}", type, e);
+            errorNotifications.report(e, "websocket", Map.of("messageType", type));
             sendError(session, e.getMessage());
         }
     }
@@ -98,6 +103,7 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
                 }
             } catch (Exception e) {
                 log.error("Failed to cancel transfers for disconnected device {}", deviceId, e);
+                errorNotifications.report(e, "websocket-connection-closed", Map.of());
             }
 
             broadcastToRoom(clipboardCode, createDeviceEvent("device_left", deviceId, clipboardCode), session);
@@ -205,6 +211,7 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
             }
         } catch (Exception e) {
             log.error("Failed to cancel transfers for removed file {}", fileCode, e);
+            errorNotifications.report(e, "websocket-file-removed", Map.of());
         }
 
         ObjectNode msg = objectMapper.createObjectNode();
@@ -259,7 +266,12 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
             try {
                 transferService.cancelTransfer(transferCode);
             } catch (Exception e) {
-                log.warn("Failed to cancel transfer {} for offline source", transferCode, e);
+                log.error("Failed to cancel transfer for offline source", e);
+                errorNotifications.report(
+                        e,
+                        "websocket-transfer-cancel-offline-source",
+                        Map.of("task", "cancel-offline-transfer")
+                );
             }
             ObjectNode cancelMsg = objectMapper.createObjectNode();
             cancelMsg.put("type", "transfer_cancelled");
@@ -339,7 +351,12 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
                     try {
                         transferService.cancelTransfer(transferCode);
                     } catch (Exception e) {
-                        log.warn("Failed to cancel transfer {} for offline source", transferCode, e);
+                        log.error("Failed to cancel transfer for offline source", e);
+                        errorNotifications.report(
+                                e,
+                                "websocket-transfer-cancel-offline-source",
+                                Map.of("task", "cancel-offline-transfer")
+                        );
                     }
                     ObjectNode cancelMsg = objectMapper.createObjectNode();
                     cancelMsg.put("type", "transfer_cancelled");

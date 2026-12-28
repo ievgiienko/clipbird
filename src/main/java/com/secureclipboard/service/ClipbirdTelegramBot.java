@@ -16,7 +16,7 @@ import org.telegram.telegrambots.starter.SpringWebhookBot;
 
 @Component
 @ConditionalOnProperty(name = "app.telegram.enabled", havingValue = "true")
-public class ClipbirdTelegramBot extends SpringWebhookBot {
+public class ClipbirdTelegramBot extends SpringWebhookBot implements TelegramMessageSender {
 
     private static final Logger log = LoggerFactory.getLogger(ClipbirdTelegramBot.class);
 
@@ -60,15 +60,18 @@ public class ClipbirdTelegramBot extends SpringWebhookBot {
         sendMessage(chatId, "Subscribed! You will receive daily statistics reports.");
     }
 
-    public void sendMessage(long chatId, String text) {
+    @Override
+    public boolean sendMessage(long chatId, String text) {
         try {
             execute(SendMessage.builder()
                     .chatId(chatId)
                     .text(text)
                     .parseMode("HTML")
                     .build());
+            return true;
         } catch (TelegramApiException e) {
             log.error("Failed to send message to chatId={}: {}", chatId, e.getMessage());
+            return false;
         }
     }
 

@@ -25,6 +25,7 @@ public class CleanupService {
     private final DeviceSessionManager sessionManager;
     private final RedisChunkStore chunkStore;
     private final AppProperties appProps;
+    private final ErrorNotificationService errorNotifications;
 
     public CleanupService(ClipboardRepository clipboardRepo,
                           ClipboardTextSnapshotRepository textRepo,
@@ -32,7 +33,8 @@ public class CleanupService {
                           ChunkTransferRepository transferRepo,
                           DeviceSessionManager sessionManager,
                           RedisChunkStore chunkStore,
-                          AppProperties appProps) {
+                          AppProperties appProps,
+                          ErrorNotificationService errorNotifications) {
         this.clipboardRepo = clipboardRepo;
         this.textRepo = textRepo;
         this.fileRepo = fileRepo;
@@ -40,6 +42,7 @@ public class CleanupService {
         this.sessionManager = sessionManager;
         this.chunkStore = chunkStore;
         this.appProps = appProps;
+        this.errorNotifications = errorNotifications;
     }
 
     @Scheduled(fixedDelayString = "${app.cleanup.interval-seconds:300}000")
@@ -104,6 +107,11 @@ public class CleanupService {
                 log.debug("Hard-deleted clipboard: {}", code);
             } catch (Exception e) {
                 log.warn("Failed to hard-delete clipboard id={}: {}", clipboard.getId(), e.getMessage());
+                errorNotifications.report(
+                        e,
+                        "scheduled-hard-delete",
+                        java.util.Map.of("task", "hard-delete-clipboard")
+                );
             }
         }
 
