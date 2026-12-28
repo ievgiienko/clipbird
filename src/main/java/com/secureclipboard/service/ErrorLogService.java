@@ -70,6 +70,7 @@ public class ErrorLogService {
 
         entry.setStackTrace(buildStackTrace(exception));
         entry.setCauseChain(buildCauseChain(exception));
+        setSourceLocation(entry, exception);
 
         if (request != null) {
             entry.setHttpMethod(request.getMethod());
@@ -203,5 +204,28 @@ public class ErrorLogService {
                 .replaceAll("(?i)(/api/clipboards/)[^/]+", "$1[REDACTED]")
                 .replaceAll("(?i)(/files/)[^/]+", "$1[REDACTED]")
                 .replaceAll("(?i)(/api/transfers/)[^/]+", "$1[REDACTED]");
+    }
+
+    private void setSourceLocation(ErrorLog entry, Throwable exception) {
+        Set<Throwable> visited =
+                Collections.newSetFromMap(new IdentityHashMap<>());
+
+        Throwable current = exception;
+
+        while (current != null && visited.add(current)) {
+            for (StackTraceElement frame : current.getStackTrace()) {
+                String className = frame.getClassName();
+
+                if (className.equals("com.secureclipboard")
+                        || className.startsWith("com.secureclipboard.")) {
+                    entry.setSourceClass(className);
+                    entry.setSourceMethod(frame.getMethodName());
+                    entry.setSourceFile(frame.getFileName());
+                    return;
+                }
+            }
+
+            current = current.getCause();
+        }
     }
 }

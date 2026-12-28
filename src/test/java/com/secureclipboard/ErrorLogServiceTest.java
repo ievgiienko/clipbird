@@ -275,4 +275,71 @@ class ErrorLogServiceTest {
         assertTrue(parameters.contains("[REDACTED]"));
         assertTrue(parameters.contains("4"));
     }
+
+    @Test
+    void recordShouldExtractFirstApplicationSourceLocation() {
+        RuntimeException exception =
+                new RuntimeException("Test exception");
+
+        exception.setStackTrace(new StackTraceElement[]{
+                new StackTraceElement(
+                        "org.springframework.SomeClass",
+                        "invoke",
+                        "SomeClass.java",
+                        10
+                ),
+                new StackTraceElement(
+                        "com.secureclipboard.service.TransferService",
+                        "processChunk",
+                        "TransferService.java",
+                        42
+                ),
+                new StackTraceElement(
+                        "com.secureclipboard.service.OtherService",
+                        "process",
+                        "OtherService.java",
+                        15
+                )
+        });
+
+        errorLogService.record(exception, request);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(ErrorLog.class);
+        verify(errorLogRepository).save(captor.capture());
+
+        ErrorLog saved = captor.getValue();
+
+        assertEquals(
+                "com.secureclipboard.service.TransferService",
+                saved.getSourceClass()
+        );
+        assertEquals("processChunk", saved.getSourceMethod());
+        assertEquals("TransferService.java", saved.getSourceFile());
+    }
+
+    @Test
+    void recordShouldLeaveSourceLocationNullWhenNoApplicationFrameExists() {
+        RuntimeException exception =
+                new RuntimeException("External failure");
+
+        exception.setStackTrace(new StackTraceElement[]{
+                new StackTraceElement(
+                        "org.springframework.SomeClass",
+                        "invoke",
+                        "SomeClass.java",
+                        10
+                )
+        });
+
+        errorLogService.record(exception, request);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(ErrorLog.class);
+        verify(errorLogRepository).save(captor.capture());
+
+        ErrorLog saved = captor.getValue();
+
+        assertNull(saved.getSourceClass());
+        assertNull(saved.getSourceMethod());
+        assertNull(saved.getSourceFile());
+    }
 }

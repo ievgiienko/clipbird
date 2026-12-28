@@ -23,6 +23,8 @@ spring:
       - org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration
 
 app:
+  admin:
+    initializer-enabled: false
   clipboard:
     id-length: 8
     ttl-hours: 24

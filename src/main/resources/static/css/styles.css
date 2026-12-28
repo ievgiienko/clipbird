@@ -1819,6 +1819,7 @@ textarea,
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
+    scroll-margin-top: 24px;
 }
 
 .admin-log-detail-header {
@@ -1885,10 +1886,6 @@ textarea,
     align-self: center;
     white-space: nowrap;
     opacity: 0.7;
-}
-
-.admin-log-detail {
-    scroll-margin-top: 24px;
 }
 
 @media (max-width: 600px) {

@@ -47,6 +47,15 @@ public class ErrorLog {
     @Column(length = 255)
     private String environment;
 
+    @Column(name = "source_class", length = 500)
+    private String sourceClass;
+
+    @Column(name = "source_method", length = 255)
+    private String sourceMethod;
+
+    @Column(name = "source_file", length = 255)
+    private String sourceFile;
+
     @Lob
     @Column(columnDefinition = "LONGTEXT")
     private String metadata;
@@ -78,4 +87,10 @@ public class ErrorLog {
     public void setEnvironment(String environment) { this.environment = environment; }
     public String getMetadata() { return metadata; }
     public void setMetadata(String metadata) { this.metadata = metadata; }
+    public String getSourceClass() { return sourceClass; }
+    public void setSourceClass(String sourceClass) { this.sourceClass = sourceClass; }
+    public String getSourceMethod() { return sourceMethod; }
+    public void setSourceMethod(String sourceMethod) { this.sourceMethod = sourceMethod; }
+    public String getSourceFile() { return sourceFile; }
+    public void setSourceFile(String sourceFile) { this.sourceFile = sourceFile; }
 }
