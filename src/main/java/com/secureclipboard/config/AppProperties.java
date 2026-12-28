@@ -86,6 +86,7 @@ public class AppProperties {
         private int errorThrottleSeconds = 600;
         private int errorRetrySeconds = 60;
         private int errorStateTtlSeconds = 86_400;
+        private boolean distributedErrorThrottleEnabled = true;
 
         public boolean isEnabled() { return enabled; }
         public void setEnabled(boolean enabled) { this.enabled = enabled; }
@@ -113,5 +114,7 @@ public class AppProperties {
         public void setErrorRetrySeconds(int errorRetrySeconds) { this.errorRetrySeconds = errorRetrySeconds; }
         public int getErrorStateTtlSeconds() { return errorStateTtlSeconds; }
         public void setErrorStateTtlSeconds(int errorStateTtlSeconds) { this.errorStateTtlSeconds = errorStateTtlSeconds; }
+        public boolean isDistributedErrorThrottleEnabled() { return distributedErrorThrottleEnabled; }
+        public void setDistributedErrorThrottleEnabled(boolean distributedErrorThrottleEnabled) { this.distributedErrorThrottleEnabled = distributedErrorThrottleEnabled; }
     }
 }

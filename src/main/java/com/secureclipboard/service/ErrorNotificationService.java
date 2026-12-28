@@ -3,12 +3,14 @@ package com.secureclipboard.service;
 import com.secureclipboard.config.AppProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,12 +43,20 @@ public class ErrorNotificationService {
 
     private final AppProperties properties;
     private final List<TelegramMessageSender> senders;
+    private final List<ErrorNotificationThrottle> distributedThrottles;
     private final Clock clock;
     private final Map<String, NotificationState> recentErrors = new ConcurrentHashMap<>();
 
     public ErrorNotificationService(AppProperties properties, List<TelegramMessageSender> senders, Clock clock) {
+        this(properties, senders, List.of(), clock);
+    }
+
+    @Autowired
+    public ErrorNotificationService(AppProperties properties, List<TelegramMessageSender> senders,
+                                    List<ErrorNotificationThrottle> distributedThrottles, Clock clock) {
         this.properties = properties;
         this.senders = senders;
+        this.distributedThrottles = distributedThrottles;
         this.clock = clock;
     }
 
@@ -59,9 +69,14 @@ public class ErrorNotificationService {
             String fingerprint = error.getClass().getName() + "|" + sanitize(error.getMessage()) + "|" + origin;
             Reservation reservation = reserve(fingerprint, now);
             if (!reservation.send()) return;
+            if (!tryAcquireDistributed(fingerprint)) {
+                cancelReservation(reservation.state(), now);
+                return;
+            }
 
             boolean delivered = send(buildMessage(error, origin, context, now, reservation.suppressedCount()));
             complete(reservation.state(), delivered, clock.instant());
+            if (delivered) markDistributedDelivered(fingerprint);
             if (!delivered) log.error("Telegram error notification was not delivered; retry will be allowed later");
         } catch (Exception reportingFailure) {
             log.error("Failed while preparing Telegram error notification", reportingFailure);
@@ -103,6 +118,27 @@ public class ErrorNotificationService {
                 state.lastSent = now;
                 state.suppressed = 0;
             }
+        }
+    }
+
+    private boolean tryAcquireDistributed(String fingerprint) {
+        if (distributedThrottles.isEmpty()) return true;
+        return distributedThrottles.getFirst().tryAcquire(fingerprint,
+                Duration.ofSeconds(Math.max(1, properties.getTelegram().getErrorRetrySeconds())));
+    }
+
+    private void markDistributedDelivered(String fingerprint) {
+        if (!distributedThrottles.isEmpty()) {
+            distributedThrottles.getFirst().markDelivered(fingerprint,
+                    Duration.ofSeconds(Math.max(1, properties.getTelegram().getErrorThrottleSeconds())));
+        }
+    }
+
+    private void cancelReservation(NotificationState state, Instant now) {
+        synchronized (state) {
+            state.inFlight = false;
+            state.lastTouched = now;
+            state.suppressed++;
         }
     }
 

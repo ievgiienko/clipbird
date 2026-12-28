@@ -65,6 +65,7 @@ app:
     error-throttle-seconds: ${TELEGRAM_ERROR_THROTTLE_SECONDS:600}
     error-retry-seconds: ${TELEGRAM_ERROR_RETRY_SECONDS:60}
     error-state-ttl-seconds: ${TELEGRAM_ERROR_STATE_TTL_SECONDS:86400}
+    distributed-error-throttle-enabled: ${TELEGRAM_DISTRIBUTED_ERROR_THROTTLE_ENABLED:true}
 
 logging:
   level:
