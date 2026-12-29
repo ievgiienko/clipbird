@@ -22,28 +22,39 @@ public class ClipbirdTelegramBot extends SpringWebhookBot {
 
     private final AppProperties appProps;
     private final TelegramSubscriberRepository subscriberRepo;
+    private final ErrorLogService errorLogService;
 
     @SuppressWarnings("deprecation")
     public ClipbirdTelegramBot(SetWebhook setWebhook,
-                                AppProperties appProps,
-                                TelegramSubscriberRepository subscriberRepo) {
+                               AppProperties appProps,
+                               TelegramSubscriberRepository subscriberRepo,
+                               ErrorLogService errorLogService) {
         super(setWebhook);
         this.appProps = appProps;
         this.subscriberRepo = subscriberRepo;
+        this.errorLogService = errorLogService;
     }
 
     @Override
     public BotApiMethod<?> onWebhookUpdateReceived(Update update) {
-        if (!update.hasMessage() || !update.getMessage().hasText()) return null;
+        try {
+            if (!update.hasMessage() || !update.getMessage().hasText()) {
+                return null;
+            }
 
-        long chatId = update.getMessage().getChatId();
-        String text = update.getMessage().getText().trim();
+            long chatId = update.getMessage().getChatId();
+            String text = update.getMessage().getText().trim();
 
-        if (text.startsWith("/subscribe")) {
-            handleSubscribe(chatId);
+            if (text.startsWith("/subscribe")) {
+                handleSubscribe(chatId);
+            }
+
+            return null;
+        } catch (RuntimeException e) {
+            log.error("Failed to process Telegram webhook update", e);
+            recordError(e, "Telegram webhook update processing");
+            throw e;
         }
-
-        return null;
     }
 
     private void handleSubscribe(long chatId) {
@@ -68,7 +79,16 @@ public class ClipbirdTelegramBot extends SpringWebhookBot {
                     .parseMode("HTML")
                     .build());
         } catch (TelegramApiException e) {
-            log.error("Failed to send message to chatId={}: {}", chatId, e.getMessage());
+            log.error("Failed to send Telegram message to chatId={}", chatId, e);
+            recordError(e, "Telegram message delivery");
+        }
+    }
+
+    private void recordError(Exception exception, String context) {
+        try {
+            errorLogService.record(exception, null, context);
+        } catch (Exception loggingException) {
+            log.error("Failed to persist Telegram error log: {}", context, loggingException);
         }
     }
 

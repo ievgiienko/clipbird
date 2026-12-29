@@ -25,6 +25,7 @@ public class CleanupService {
     private final DeviceSessionManager sessionManager;
     private final RedisChunkStore chunkStore;
     private final AppProperties appProps;
+    private final ErrorLogService errorLogService;
 
     public CleanupService(ClipboardRepository clipboardRepo,
                           ClipboardTextSnapshotRepository textRepo,
@@ -32,7 +33,8 @@ public class CleanupService {
                           ChunkTransferRepository transferRepo,
                           DeviceSessionManager sessionManager,
                           RedisChunkStore chunkStore,
-                          AppProperties appProps) {
+                          AppProperties appProps,
+                          ErrorLogService errorLogService) {
         this.clipboardRepo = clipboardRepo;
         this.textRepo = textRepo;
         this.fileRepo = fileRepo;
@@ -40,57 +42,64 @@ public class CleanupService {
         this.sessionManager = sessionManager;
         this.chunkStore = chunkStore;
         this.appProps = appProps;
+        this.errorLogService = errorLogService;
     }
 
     @Scheduled(fixedDelayString = "${app.cleanup.interval-seconds:300}000")
     @Transactional
     public void cleanupExpiredClipboards() {
-        List<Clipboard> expired = clipboardRepo.findByStatusAndExpiresAtBefore(
-            ClipboardStatus.ACTIVE, Instant.now());
+        try {
+            List<Clipboard> expired = clipboardRepo.findByStatusAndExpiresAtBefore(
+                ClipboardStatus.ACTIVE, Instant.now());
 
-        for (Clipboard clipboard : expired) {
-            log.info("Cleaning up expired clipboard: {}", clipboard.getClipboardCode());
-            Long clipId = clipboard.getId();
-            clipboard.setTextSnapshot(null);
-            clipboard.setStatus(ClipboardStatus.EXPIRED);
-            clipboardRepo.saveAndFlush(clipboard);
+            for (Clipboard clipboard : expired) {
+                log.info("Cleaning up expired clipboard: {}", clipboard.getClipboardCode());
+                Long clipId = clipboard.getId();
+                clipboard.setTextSnapshot(null);
+                clipboard.setStatus(ClipboardStatus.EXPIRED);
+                clipboardRepo.saveAndFlush(clipboard);
 
-            // Clean up Redis chunks for any active transfers
-            cleanupTransferChunks(clipId);
+                // Clean up Redis chunks for any active transfers
+                cleanupTransferChunks(clipId);
 
-            transferRepo.deleteByClipboardId(clipId);
-            fileRepo.deleteByClipboardId(clipId);
-            textRepo.deleteByClipboardId(clipId);
-            sessionManager.removeRoom(clipboard.getClipboardCode());
-        }
+                transferRepo.deleteByClipboardId(clipId);
+                fileRepo.deleteByClipboardId(clipId);
+                textRepo.deleteByClipboardId(clipId);
+                sessionManager.removeRoom(clipboard.getClipboardCode());
+            }
 
-        if (!expired.isEmpty()) {
-            log.info("Cleaned up {} expired clipboards", expired.size());
+            if (!expired.isEmpty()) {
+                log.info("Cleaned up {} expired clipboards", expired.size());
+            }
+        } catch (RuntimeException e) {
+            log.error("Failed to clean up expired clipboards", e);
+            recordError(e, "Scheduled task: cleanupExpiredClipboards");
+            throw e;
         }
     }
 
     @Scheduled(fixedDelayString = "${app.cleanup.interval-seconds:300}000")
     @Transactional
     public void purgeDeletedClipboards() {
-        if (!appProps.getCleanup().isHardDeleteEnabled()) {
-            return;
-        }
+        try {
+            if (!appProps.getCleanup().isHardDeleteEnabled()) {
+                return;
+            }
 
-        int delayHours = appProps.getCleanup().getHardDeleteDelayHours();
-        Instant cutoff = Instant.now().minus(delayHours, ChronoUnit.HOURS);
+            int delayHours = appProps.getCleanup().getHardDeleteDelayHours();
+            Instant cutoff = Instant.now().minus(delayHours, ChronoUnit.HOURS);
 
-        List<Clipboard> eligible = clipboardRepo.findByStatusInAndExpiresAtBefore(
-            List.of(ClipboardStatus.DELETED, ClipboardStatus.EXPIRED), cutoff);
+            List<Clipboard> eligible = clipboardRepo.findByStatusInAndExpiresAtBefore(
+                List.of(ClipboardStatus.DELETED, ClipboardStatus.EXPIRED), cutoff);
 
-        if (eligible.isEmpty()) {
-            return;
-        }
+            if (eligible.isEmpty()) {
+                return;
+            }
 
-        log.info("Hard-delete cleanup: found {} eligible clipboards", eligible.size());
+            log.info("Hard-delete cleanup: found {} eligible clipboards", eligible.size());
 
-        int purged = 0;
-        for (Clipboard clipboard : eligible) {
-            try {
+            int purged = 0;
+            for (Clipboard clipboard : eligible) {
                 Long clipId = clipboard.getId();
                 String code = clipboard.getClipboardCode();
 
@@ -102,33 +111,41 @@ public class CleanupService {
                 clipboardRepo.delete(clipboard);
                 purged++;
                 log.debug("Hard-deleted clipboard: {}", code);
-            } catch (Exception e) {
-                log.warn("Failed to hard-delete clipboard id={}: {}", clipboard.getId(), e.getMessage());
             }
-        }
 
-        log.info("Hard-delete cleanup: purged {}/{} clipboards", purged, eligible.size());
+            log.info("Hard-delete cleanup: purged {}/{} clipboards", purged, eligible.size());
+        } catch (RuntimeException e) {
+            log.error("Failed to purge deleted clipboards", e);
+            recordError(e, "Scheduled task: purgeDeletedClipboards");
+            throw e;
+        }
     }
 
     @Scheduled(fixedDelayString = "${app.cleanup.interval-seconds:300}000")
     @Transactional
     public void cleanupExpiredTransfers() {
-        List<TransferStatus> activeStatuses = List.of(
-            TransferStatus.PENDING, TransferStatus.AWAITING_CHUNK,
-            TransferStatus.CHUNK_READY, TransferStatus.IN_PROGRESS
-        );
+        try {
+            List<TransferStatus> activeStatuses = List.of(
+                TransferStatus.PENDING, TransferStatus.AWAITING_CHUNK,
+                TransferStatus.CHUNK_READY, TransferStatus.IN_PROGRESS
+            );
 
-        List<ChunkTransfer> expired = transferRepo.findByStatusInAndExpiresAtBefore(
-            activeStatuses, Instant.now());
+            List<ChunkTransfer> expired = transferRepo.findByStatusInAndExpiresAtBefore(
+                activeStatuses, Instant.now());
 
-        for (ChunkTransfer transfer : expired) {
-            log.info("Cleaning up expired transfer: {}", transfer.getTransferCode());
-            transfer.setStatus(TransferStatus.FAILED);
-            transfer.setTempChunkNo(null);
-            transferRepo.save(transfer);
+            for (ChunkTransfer transfer : expired) {
+                log.info("Cleaning up expired transfer: {}", transfer.getTransferCode());
+                transfer.setStatus(TransferStatus.FAILED);
+                transfer.setTempChunkNo(null);
+                transferRepo.save(transfer);
 
-            // Clean up any remaining chunks in Redis
-            chunkStore.deleteAll(transfer.getTransferCode());
+                // Clean up any remaining chunks in Redis
+                chunkStore.deleteAll(transfer.getTransferCode());
+            }
+        } catch (RuntimeException e) {
+            log.error("Failed to clean up expired transfers", e);
+            recordError(e, "Scheduled task: cleanupExpiredTransfers");
+            throw e;
         }
     }
 
@@ -139,6 +156,14 @@ public class CleanupService {
         List<ChunkTransfer> transfers = transferRepo.findByClipboardId(clipboardId);
         for (ChunkTransfer transfer : transfers) {
             chunkStore.deleteAll(transfer.getTransferCode());
+        }
+    }
+
+    private void recordError(Exception exception, String context) {
+        try {
+            errorLogService.record(exception, null, context);
+        } catch (Exception loggingException) {
+            log.error("Failed to persist cleanup error log: {}", context, loggingException);
         }
     }
 }

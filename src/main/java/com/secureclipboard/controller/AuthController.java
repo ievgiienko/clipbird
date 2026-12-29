@@ -55,7 +55,9 @@ public class AuthController {
             securityContextRepository.saveContext(context, httpRequest, httpResponse);
 
             var user = authService.findByEmail(request.email());
-            return ResponseEntity.ok(new UserSummaryResponse(user.getEmail()));
+            return ResponseEntity.ok(
+                    new UserSummaryResponse(user.getEmail(), user.getRole())
+            );
         } catch (AuthenticationException e) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
@@ -78,6 +80,8 @@ public class AuthController {
             return ResponseEntity.noContent().build();
         }
         var user = authService.findByEmail(authentication.getName());
-        return ResponseEntity.ok(new UserSummaryResponse(user.getEmail()));
+        return ResponseEntity.ok(
+                new UserSummaryResponse(user.getEmail(), user.getRole())
+        );
     }
 }

@@ -38,19 +38,22 @@ public class TransferService {
     private final DeviceSessionManager sessionManager;
     private final RedisChunkStore chunkStore;
     private final AppProperties appProps;
+    private final ErrorLogService errorLogService;
 
     public TransferService(ChunkTransferRepository transferRepo,
                            ClipboardFileRepository fileRepo,
                            ClipboardService clipboardService,
                            DeviceSessionManager sessionManager,
                            RedisChunkStore chunkStore,
-                           AppProperties appProps) {
+                           AppProperties appProps,
+                           ErrorLogService errorLogService) {
         this.transferRepo = transferRepo;
         this.fileRepo = fileRepo;
         this.clipboardService = clipboardService;
         this.sessionManager = sessionManager;
         this.chunkStore = chunkStore;
         this.appProps = appProps;
+        this.errorLogService = errorLogService;
     }
 
     @Transactional
@@ -124,7 +127,15 @@ public class TransferService {
 
         byte[] data = chunkStore.getData(transferCode, chunkNo);
         if (data == null) {
-            throw new IllegalStateException("Chunk data not found in store");
+            IllegalStateException exception =
+                    new IllegalStateException("Chunk data not found in store");
+
+            recordError(
+                    exception,
+                    "Transfer chunk data missing, chunkNo=" + chunkNo
+            );
+
+            throw exception;
         }
 
         String iv = chunkStore.getIv(transferCode, chunkNo);
@@ -253,5 +264,12 @@ public class TransferService {
             appProps.getClipboard().getMinChunkSizeBytes(),
             appProps.getClipboard().getMaxChunkSizeBytes()
         );
+    }
+    private void recordError(Exception exception, String context) {
+        try {
+            errorLogService.record(exception, null, context);
+        } catch (Exception loggingException) {
+            log.error("Failed to persist transfer error log: {}", context, loggingException);
+        }
     }
 }

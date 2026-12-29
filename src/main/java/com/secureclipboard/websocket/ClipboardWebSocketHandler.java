@@ -8,6 +8,7 @@ import com.secureclipboard.dto.TransferResponse;
 import com.secureclipboard.service.ClipboardService;
 import com.secureclipboard.service.DeviceSessionManager;
 import com.secureclipboard.service.TransferService;
+import com.secureclipboard.service.ErrorLogService;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,13 +33,18 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
     private final DeviceSessionManager sessionManager;
     private final ClipboardService clipboardService;
     private final TransferService transferService;
+    private final ErrorLogService errorLogService;
 
-    public ClipboardWebSocketHandler(DeviceSessionManager sessionManager,
-                                      ClipboardService clipboardService,
-                                      TransferService transferService) {
+    public ClipboardWebSocketHandler(
+            DeviceSessionManager sessionManager,
+            ClipboardService clipboardService,
+            TransferService transferService,
+            ErrorLogService errorLogService
+    ) {
         this.sessionManager = sessionManager;
         this.clipboardService = clipboardService;
         this.transferService = transferService;
+        this.errorLogService = errorLogService;
     }
 
     @Override
@@ -74,7 +80,17 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
             }
         } catch (Exception e) {
             log.error("Error handling message type: {}", type, e);
-            sendError(session, e.getMessage());
+
+            // Client-side errors are expected and should not pollute admin logs.
+            if (!(e instanceof IllegalArgumentException)
+                    && !(e instanceof IllegalStateException)
+                    && !(e instanceof SecurityException)) {
+                recordError(e, "WebSocket message: " + type);
+            }
+
+            sendError(session, e.getMessage() != null
+                    ? e.getMessage()
+                    : "Internal server error");
         }
     }
 
@@ -98,6 +114,7 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
                 }
             } catch (Exception e) {
                 log.error("Failed to cancel transfers for disconnected device {}", deviceId, e);
+                recordError(e, "WebSocket: cancel transfers after device disconnect");
             }
 
             broadcastToRoom(clipboardCode, createDeviceEvent("device_left", deviceId, clipboardCode), session);
@@ -205,6 +222,7 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
             }
         } catch (Exception e) {
             log.error("Failed to cancel transfers for removed file {}", fileCode, e);
+            recordError(e, "WebSocket: cancel transfers after file removal");
         }
 
         ObjectNode msg = objectMapper.createObjectNode();
@@ -260,6 +278,7 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
                 transferService.cancelTransfer(transferCode);
             } catch (Exception e) {
                 log.warn("Failed to cancel transfer {} for offline source", transferCode, e);
+                recordError(e, "WebSocket: cancel transfer after source went offline");
             }
             ObjectNode cancelMsg = objectMapper.createObjectNode();
             cancelMsg.put("type", "transfer_cancelled");
@@ -340,6 +359,7 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
                         transferService.cancelTransfer(transferCode);
                     } catch (Exception e) {
                         log.warn("Failed to cancel transfer {} for offline source", transferCode, e);
+                        recordError(e, "WebSocket: cancel transfer after source disconnected during chunk acknowledgment");
                     }
                     ObjectNode cancelMsg = objectMapper.createObjectNode();
                     cancelMsg.put("type", "transfer_cancelled");
@@ -399,6 +419,7 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
                     s.sendMessage(new TextMessage(message));
                 } catch (IOException e) {
                     log.error("Failed to send message to device {}", entry.getKey(), e);
+                    recordError(e, "WebSocket: broadcast message to room");
                 }
             }
         }
@@ -412,6 +433,7 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
                     s.sendMessage(new TextMessage(message));
                 } catch (IOException e) {
                     log.error("Failed to send message to device {}", deviceId, e);
+                    recordError(e, "WebSocket: broadcast message to transfer devices");
                 }
             }
         }
@@ -443,5 +465,12 @@ public class ClipboardWebSocketHandler extends TextWebSocketHandler {
         msg.put("deviceId", deviceId);
         msg.put("connectedDevices", sessionManager.getConnectedCount(clipboardCode));
         return msg.toString();
+    }
+    private void recordError(Exception exception, String context) {
+        try {
+            errorLogService.record(exception, null, context);
+        } catch (Exception loggingException) {
+            log.error("Failed to persist WebSocket error log: {}", context, loggingException);
+        }
     }
 }

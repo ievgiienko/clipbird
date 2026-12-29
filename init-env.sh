@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Generates a .env file with random database passwords.
+# Generates a .env file with random database and admin passwords.
 # Run once before first `docker compose up`.
 # Will NOT overwrite an existing .env file unless --force is passed.
 
@@ -13,11 +13,19 @@ if [ -f "$ENV_FILE" ] && [ "${1:-}" != "--force" ]; then
 fi
 
 gen_password() {
-    head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 32
+    od -An -N24 -tx1 /dev/urandom | tr -d ' \n'
 }
+
+read -r -p "Initial admin email: " ADMIN_EMAIL
+
+if [[ ! "$ADMIN_EMAIL" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
+    echo "Please enter a valid admin email address." >&2
+    exit 1
+fi
 
 ROOT_PASS=$(gen_password)
 DB_PASS=$(gen_password)
+ADMIN_PASS=$(gen_password)
 
 cat > "$ENV_FILE" <<EOF
 # MySQL
@@ -38,8 +46,15 @@ CHUNK_SIZE=1048576
 MAX_TEXT_SIZE=10485760
 MAX_FILE_SIZE=524288000
 
-# Spring profile (default, prod)
+# Initial built-in administrator
+ADMIN_EMAIL=${ADMIN_EMAIL}
+ADMIN_PASSWORD=${ADMIN_PASS}
+
+# Spring profile
 SPRING_PROFILES_ACTIVE=default
 EOF
 
-echo ".env created with random passwords."
+echo ".env created successfully."
+echo "Initial admin email: ${ADMIN_EMAIL}"
+echo "Initial admin password: ${ADMIN_PASS}"
+echo "Save the admin password securely. It will not be shown again."

@@ -16,7 +16,7 @@
  *  - Chrome extension requests
  */
 
-const CACHE_NAME = 'clipbird-shell-v7';
+const CACHE_NAME = 'clipbird-shell-v8';
 
 const SHELL_ASSETS = [
   '/',
@@ -37,6 +37,7 @@ const SHELL_ASSETS = [
   '/js/theme.js',
   '/js/ui.js',
   '/js/ws.js',
+  '/js/admin-logs.js',
   '/img/favicon.svg',
   '/img/icon.svg',
   '/img/logo.svg',

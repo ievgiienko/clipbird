@@ -8,8 +8,8 @@
 ### Steps
 
 ```bash
-# 1. Copy and edit environment file
-cp .env.example .env
+# 1. Generate environment file and initial admin credentials
+bash init-env.sh
 
 # 2. Build and start
 docker compose up --build -d
@@ -71,6 +71,8 @@ cp .env.example .env
 #   - Strong DB_PASSWORD
 #   - SPRING_PROFILES_ACTIVE=prod
 #   - CLIPBOARD_TTL_HOURS as needed
+#   - ADMIN_EMAIL: email of the initial built-in administrator
+#   - ADMIN_PASSWORD: strong password for the initial administrator
 
 # Start
 docker compose up --build -d
@@ -201,7 +203,11 @@ key behind every merge. Changing `on: workflow_dispatch` to also trigger on a pu
 | `CLIPBOARD_ID_LENGTH`    | No       | 8                | Clipboard code length          |
 | `CLEANUP_INTERVAL`       | No       | 300              | Cleanup run interval (seconds) |
 | `TRANSFER_TIMEOUT`       | No       | 600              | Transfer timeout (seconds)     |
-
+| `ADMIN_EMAIL`            | Yes*     | None             | Initial built-in administrator email |
+| `ADMIN_PASSWORD`         | Yes*     | None             | Initial built-in administrator password |
+* Required when initializing the built-in administrator for the first time.
+  Keep these credentials private. Existing built-in administrator accounts
+  are not recreated on every application restart.
 ## MySQL Notes
 
 - Uses InnoDB engine with utf8mb4 charset
